@@ -22,7 +22,7 @@ public class CleanJob_Hung extends Configured implements Tool {
         }
 
         Configuration conf = getConf();
-        Job job = Job.getInstance(conf, "Diabetes Clean Job");
+        Job job = Job.getInstance(conf, "Diabetes 4000 Clean Job");
         job.setJarByClass(CleanJob_Hung.class);
 
         job.setMapperClass(CleanMapper_Hung.class);
