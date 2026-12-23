@@ -1,15 +1,11 @@
 package preprocessing;
 
 import java.io.IOException;
-import java.util.Random;
-import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.io.LongWritable;
-import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Mapper;
-import org.apache.hadoop.mapreduce.lib.output.MultipleOutputs;
 
-public class SplitMapper_Hung extends Mapper<LongWritable, Text, NullWritable, Text> {
+public class SplitMapper_Hung extends Mapper<LongWritable, Text, Text, Text> {
 
     public static final String TRAIN_RATIO_KEY = "diabetes.split.train.ratio";
     public static final String SEED_KEY = "diabetes.split.seed";
@@ -19,26 +15,12 @@ public class SplitMapper_Hung extends Mapper<LongWritable, Text, NullWritable, T
     public enum SplitCounter {
         TOTAL_INPUT,
         EMPTY_SKIPPED,
-        TRAIN_RECORDS,
-        TEST_RECORDS
+        INVALID_LABEL,
+        EMITTED_RECORDS
     }
 
-    private MultipleOutputs<NullWritable, Text> multipleOutputs;
-    private Random random;
-    private double trainRatio;
-    private final Text outLine = new Text();
-
-    @Override
-    protected void setup(Context context) throws IOException, InterruptedException {
-        Configuration conf = context.getConfiguration();
-        trainRatio = conf.getDouble(TRAIN_RATIO_KEY, DEFAULT_TRAIN_RATIO);
-        if (trainRatio <= 0.0 || trainRatio >= 1.0) {
-            trainRatio = DEFAULT_TRAIN_RATIO;
-        }
-        long seed = conf.getLong(SEED_KEY, DEFAULT_SEED);
-        random = new Random(seed);
-        multipleOutputs = new MultipleOutputs<>(context);
-    }
+    private final Text outKey = new Text();
+    private final Text outValue = new Text();
 
     @Override
     protected void map(LongWritable key, Text value, Context context)
@@ -51,20 +33,16 @@ public class SplitMapper_Hung extends Mapper<LongWritable, Text, NullWritable, T
             return;
         }
 
-        outLine.set(line);
-        if (random.nextDouble() < trainRatio) {
-            multipleOutputs.write("train", NullWritable.get(), outLine, "train/part");
-            context.getCounter(SplitCounter.TRAIN_RECORDS).increment(1);
-        } else {
-            multipleOutputs.write("test", NullWritable.get(), outLine, "test/part");
-            context.getCounter(SplitCounter.TEST_RECORDS).increment(1);
+        String[] parts = line.split(",", -1);
+        String label = parts[0].trim();
+        if (!"1".equals(label) && !"3".equals(label)) {
+            context.getCounter(SplitCounter.INVALID_LABEL).increment(1);
+            return;
         }
-    }
 
-    @Override
-    protected void cleanup(Context context) throws IOException, InterruptedException {
-        if (multipleOutputs != null) {
-            multipleOutputs.close();
-        }
+        outKey.set(label);
+        outValue.set(line);
+        context.write(outKey, outValue);
+        context.getCounter(SplitCounter.EMITTED_RECORDS).increment(1);
     }
 }
